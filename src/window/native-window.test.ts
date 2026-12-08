@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type App, TFile } from "obsidian";
 import type { PebbleSettings } from "../settings";
 import { NativeWindow } from "./native-window";
@@ -14,7 +14,7 @@ const { win, BrowserWindow, screen, desktop } = vi.hoisted(() => {
 		on: vi.fn(),
 		isDestroyed: vi.fn(),
 		setPosition: vi.fn(),
-		webContents: { on: vi.fn() },
+		webContents: { executeJavaScript: vi.fn() },
 	};
 	return {
 		desktop: { platform: "linux" },
@@ -47,14 +47,17 @@ describe("NativeWindow", () => {
 	let settings: PebbleSettings;
 	let editor: NativeWindow;
 	const saveSettings = vi.fn();
+	const processNote = vi.fn<(file: TFile, update: (content: string) => string) => Promise<string>>();
 
 	beforeEach(() => {
 		vi.resetAllMocks();
 		desktop.platform = "linux";
 		BrowserWindow.mockImplementation(function () { return win; });
 		win.loadURL.mockResolvedValue(undefined);
+		win.webContents.executeJavaScript.mockResolvedValue(undefined);
 		win.getPosition.mockReturnValue([100, 50]);
 		win.getSize.mockReturnValue([420, 320]);
+		screen.getPrimaryDisplay.mockReturnValue({ workArea: { x: 0, y: 0, width: 1920, height: 1080 } });
 		win.isDestroyed.mockReturnValue(false);
 		saveSettings.mockResolvedValue(undefined);
 
@@ -62,7 +65,9 @@ describe("NativeWindow", () => {
 			vault: {
 				getAbstractFileByPath: () => new TFile(),
 				read: () => Promise.resolve("An idea"),
+				process: processNote,
 			},
+			workspace: { getActiveFile: () => null },
 		} as unknown as App;
 		settings = {
 			notePath: "Inbox.md",
@@ -76,6 +81,69 @@ describe("NativeWindow", () => {
 			trayOffsetY: 0,
 		};
 		editor = new NativeWindow(app, () => settings, saveSettings);
+	});
+
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("saves the last edit before closing even with a vault write in progress", async () => {
+		const firstWrite = Promise.withResolvers<void>();
+		const lastUpdate = Promise.withResolvers<{ content: string; links: string[]; done: boolean }>();
+		const saved: string[] = [];
+		processNote.mockImplementationOnce(async (_file, update) => {
+			await firstWrite.promise;
+			const content = update("An idea");
+			saved.push(content);
+			return content;
+		});
+		processNote.mockImplementation(async (_file, update) => {
+			const content = update("First edit");
+			saved.push(content);
+			return content;
+		});
+		win.webContents.executeJavaScript
+			.mockResolvedValueOnce({ content: "First edit", links: [], done: false })
+			.mockReturnValueOnce(lastUpdate.promise)
+			.mockImplementationOnce(() => {
+				lastUpdate.resolve({ content: "Last edit", links: [], done: true });
+				return Promise.resolve();
+			});
+
+		await editor.toggle();
+		const closing = editor.close();
+		await lastUpdate.promise;
+		expect(win.close).not.toHaveBeenCalled();
+		firstWrite.resolve();
+		await closing;
+
+		expect(saved).toEqual(["First edit", "Last edit"]);
+		expect(win.close).toHaveBeenCalledOnce();
+	});
+
+	it("opens web and mail links but ignores unsupported schemes", async () => {
+		const openLink = vi.fn();
+		vi.stubGlobal("window", { open: openLink });
+		win.webContents.executeJavaScript.mockResolvedValueOnce({
+			content: null,
+			links: [
+				"www.example.com",
+				"http://example.org",
+				"mailto:hi@example.com",
+				"file:///note.md",
+				"https://[invalid",
+			],
+			done: false,
+		});
+
+		await editor.toggle();
+		await editor.close();
+
+		expect(openLink.mock.calls).toEqual([
+			["https://www.example.com", "_blank"],
+			["http://example.org", "_blank"],
+			["mailto:hi@example.com", "_blank"],
+		]);
 	});
 
 	it("follows tray clicks between displays after saving the previous position", async () => {

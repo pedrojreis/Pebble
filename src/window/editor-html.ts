@@ -12,7 +12,7 @@ function escapeHtml(text: string): string {
 
 /** JSON that is safe to place inside an inline `<script>`. */
 function toScriptLiteral(value: string): string {
-	return JSON.stringify(value).replace(/</g, "\u003c");
+	return JSON.stringify(value).replace(/</g, "\\u003c");
 }
 
 /**

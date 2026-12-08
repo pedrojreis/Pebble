@@ -178,7 +178,7 @@ body {
 }
 
 .pb-code {
-	font-family: var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+	font-family: var(--font-monospace, monospace);
 	font-size: 0.88em;
 	background: var(--pebble-editor-code-bg);
 	border-radius: 4px;
@@ -235,7 +235,7 @@ body {
 /* Code blocks */
 
 #editor .cm-line.pb-codeblock {
-	font-family: var(--font-monospace, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+	font-family: var(--font-monospace, monospace);
 	font-size: 0.88em;
 	background: var(--pebble-editor-code-bg);
 	padding: 0 12px;

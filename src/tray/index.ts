@@ -1,7 +1,5 @@
 import { getRemote, ElectronRectangle, ElectronTray } from "../electron/utils";
 
-// Obsidian runtime global — tracks the focused window's document
-declare const activeDocument: Document;
 import {
 	OBSIDIAN_ICON_PATH,
 	TRAY_ICON_COLOR_DATA_URL,
@@ -44,7 +42,7 @@ export class PebbleTray {
 			: [TRAY_ICON_COLOR_DATA_URL, TRAY_ICON_MONOCHROME_DATA_URL];
 
 		try {
-			const canvas = activeDocument.createElement("canvas");
+			const canvas = createEl("canvas");
 			canvas.width = size;
 			canvas.height = size;
 			const context = canvas.getContext("2d");

@@ -18,7 +18,8 @@ export class NativeWindow {
 	private noteFile: TFile | null = null;
 	private pendingContent: string | null = null;
 	private closePromise: Promise<void> | null = null;
-	private isSaving = false;
+	private editorUpdates: Promise<void> | null = null;
+	private savePromise: Promise<void> | null = null;
 	private suppressModifyUntil = 0;
 	private lastKnownContent = "";
 
@@ -59,6 +60,18 @@ export class NativeWindow {
 	}
 
 	private async doClose(): Promise<void> {
+		const win = this.win;
+		const updates = this.editorUpdates;
+		if (win && !win.isDestroyed() && updates) {
+			try {
+				await win.webContents.executeJavaScript("window.__pebbleEditor?.finish()");
+				await updates;
+			} catch {
+				// The window may already have been closed by Electron.
+			}
+		}
+		await this.savePromise;
+
 		const file = this.noteFile;
 		const content = this.pendingContent;
 		if (file && content !== null && content !== this.lastKnownContent) {
@@ -74,7 +87,7 @@ export class NativeWindow {
 		this.pendingContent = null;
 		this.lastKnownContent = "";
 		this.suppressModifyUntil = 0;
-		this.isSaving = false;
+		this.editorUpdates = null;
 
 		if (!this.win || this.win.isDestroyed()) {
 			this.win = null;
@@ -129,7 +142,8 @@ export class NativeWindow {
 			!this.noteFile ||
 			file.path !== this.noteFile.path ||
 			!this.isOpen() ||
-			this.isSaving ||
+			this.savePromise ||
+			this.closePromise ||
 			Date.now() < this.suppressModifyUntil
 		) {
 			return;
@@ -185,7 +199,10 @@ export class NativeWindow {
 			});
 
 			win.on("closed", () => {
-				this.win = null;
+				if (this.win === win) {
+					this.win = null;
+					this.editorUpdates = null;
+				}
 			});
 
 			win.on("blur", () => {
@@ -209,6 +226,7 @@ export class NativeWindow {
 				html,
 			)}`;
 			await win.loadURL(editorDataUrl);
+			this.editorUpdates = this.readEditorUpdates(win);
 
 			const savedPosition = settings.windowPositions[platform];
 			// Without a tray display to check, keep the saved-position fallback.
@@ -220,7 +238,6 @@ export class NativeWindow {
 			}
 			win.show();
 			win.focus();
-			this.listenForEditorChanges();
 		} catch (err) {
 			this.win = null;
 			const errorMessage =
@@ -296,53 +313,35 @@ export class NativeWindow {
 		}
 	}
 
-	private listenForEditorChanges(): void {
-		if (!this.win || this.win.isDestroyed()) return;
-
-		const SAVE_PREFIX = "__pebble_save:";
-		const OPEN_PREFIX = "__pebble_open:";
-
-		const webContents = this.win.webContents;
-		(
-			webContents as {
-				on(e: string, cb: (...args: unknown[]) => void): void;
+	private async readEditorUpdates(win: ElectronBrowserWindowInstance): Promise<void> {
+		while (this.win === win && !win.isDestroyed()) {
+			let update: unknown;
+			try {
+				update = await win.webContents.executeJavaScript("window.__pebbleEditor?.nextUpdate()");
+			} catch {
+				// A destroyed renderer can no longer send updates.
+				return;
 			}
-		).on(
-			"console-message",
-			(_event: unknown, _level: unknown, message: unknown) => {
-				if (typeof message !== "string") return;
-				if (message.startsWith(OPEN_PREFIX)) {
-					this.openExternalLink(message.slice(OPEN_PREFIX.length));
-					return;
+			if (this.win !== win || !update || typeof update !== "object") return;
+			if ("content" in update && typeof update.content === "string") {
+				this.onEditorInput(update.content);
+			}
+			if ("links" in update && Array.isArray(update.links)) {
+				for (const link of update.links) {
+					if (typeof link === "string") this.openExternalLink(link);
 				}
-				if (!message.startsWith(SAVE_PREFIX)) return;
-				try {
-					const content: unknown = JSON.parse(
-						message.slice(SAVE_PREFIX.length),
-					);
-					if (typeof content === "string") {
-						this.onEditorInput(content);
-					}
-				} catch {
-					// Ignore malformed messages
-				}
-			},
-		);
+			}
+			if (!("done" in update) || update.done !== false) return;
+		}
 	}
 
 	/** Opens a link clicked in the editor; only web and mail links. */
-	private openExternalLink(payload: string): void {
-		try {
-			const raw: unknown = JSON.parse(payload);
-			if (typeof raw !== "string") return;
-			// GFM autolinks like `www.example.com` have no scheme.
-			const url = /^www\./i.test(raw) ? `https://${raw}` : raw;
-			if (/^(https?:|mailto:)/i.test(url)) {
-				// Obsidian routes window.open to the system browser.
-				window.open(url, "_blank");
-			}
-		} catch {
-			// Ignore malformed messages
+	private openExternalLink(raw: string): void {
+		// GFM autolinks like `www.example.com` have no scheme.
+		const url = /^www\./i.test(raw) ? `https://${raw}` : raw;
+		if (/^(https?:|mailto:)/i.test(url) && URL.canParse(url)) {
+			// Obsidian routes window.open to the system browser.
+			window.open(url, "_blank");
 		}
 	}
 
@@ -352,24 +351,23 @@ export class NativeWindow {
 	}
 
 	private async flushPendingContent(): Promise<void> {
-		if (this.isSaving || !this.noteFile) return;
+		if (this.savePromise || this.closePromise || !this.noteFile) return;
 
 		const content = this.pendingContent;
 		if (content === null || content === this.lastKnownContent) return;
 
-		await this.saveToVault(this.noteFile, content);
+		const save = this.saveToVault(this.noteFile, content);
+		this.savePromise = save;
+		await save;
+		this.savePromise = null;
 
-		// Check if new content arrived while saving
-		if (
-			this.pendingContent !== null &&
-			this.pendingContent !== this.lastKnownContent
-		) {
+		// Only retry when new content arrived while saving.
+		if (this.pendingContent !== content) {
 			void this.flushPendingContent();
 		}
 	}
 
 	private async saveToVault(file: TFile, content: string): Promise<void> {
-		this.isSaving = true;
 		this.suppressModifyUntil = Date.now() + 1500;
 
 		try {
@@ -387,8 +385,6 @@ export class NativeWindow {
 			const errorMessage =
 				err instanceof Error ? err.message : String(err);
 			new Notice(`Pebble: failed to save note — ${errorMessage}`);
-		} finally {
-			this.isSaving = false;
 		}
 	}
 
