@@ -7,8 +7,6 @@
 <p align="center">
   <a href="https://github.com/pedrojreis/Pebble/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/pedrojreis/Pebble?style=flat-square&color=7c3aed"></a>
   <a href="https://community.obsidian.md/plugins/pebble"><img alt="Obsidian community plugin" src="https://img.shields.io/badge/Obsidian-community%20plugin-7c3aed?style=flat-square&logo=obsidian&logoColor=white"></a>
-  <img alt="Desktop only" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-555?style=flat-square">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/github/license/pedrojreis/Pebble?style=flat-square&color=555"></a>
 </p>
 
 <p align="center">
@@ -67,7 +65,3 @@ You can also find Pebble's settings by searching for them in Obsidian's settings
 | **Monochrome tray icon** | Use a monochrome tray icon that blends in.       | Off     |
 | **Show note title**      | Show the note title as a subtle background hint. | On      |
 | **Color mode**           | Choose a white or dark editor background.        | Dark    |
-
-## License
-
-[MIT](LICENSE)
