@@ -47,6 +47,8 @@ Install Pebble directly from its [community plugin page](https://community.obsid
 
 ## Settings
 
+Find Pebble’s settings by name in Obsidian’s settings search.
+
 | Setting                  | Description                                      | Default |
 | ------------------------ | ------------------------------------------------ | ------- |
 | **Note**                 | The vault note that Pebble reads and writes to.  | None    |

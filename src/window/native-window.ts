@@ -1,4 +1,5 @@
 import { App, Notice, TAbstractFile, TFile, normalizePath } from "obsidian";
+import { getDesktopPlatform } from "../electron/platform";
 import {
 	ElectronBrowserWindowInstance,
 	ElectronRectangle,
@@ -7,10 +8,6 @@ import {
 import { buildEditorHTML } from "./editor-html";
 import { calculateWindowPosition } from "./position";
 import { PebbleSettings } from "../settings";
-
-function currentPlatform(): NodeJS.Platform {
-	return process.platform;
-}
 
 export class NativeWindow {
 	private win: ElectronBrowserWindowInstance | null = null;
@@ -94,7 +91,7 @@ export class NativeWindow {
 			const [x, y] = win.getPosition();
 			const [width, height] = win.getSize();
 			const settings = this.readSettings();
-			settings.windowPositions[currentPlatform()] = { x, y };
+			settings.windowPositions[getDesktopPlatform()] = { x, y };
 			settings.windowWidth = width;
 			settings.windowHeight = height;
 			void this.saveSettings();
@@ -162,6 +159,7 @@ export class NativeWindow {
 		}
 
 		const settings = this.readSettings();
+		const platform = getDesktopPlatform();
 		const initialContent = await this.readInitialContent(noteFile);
 		this.lastKnownContent = initialContent;
 		const basename =
@@ -176,8 +174,8 @@ export class NativeWindow {
 				// Prevent a white flash when the editor's web contents close.
 				backgroundColor: settings.themeMode === "light" ? "#ffffff" : "#0f1114",
 				// Panels accept input over fullscreen apps without activating Obsidian.
-				type: currentPlatform() === "darwin" ? "panel" : undefined,
-				frame: currentPlatform() === "darwin" ? false : undefined,
+				type: platform === "darwin" ? "panel" : undefined,
+				frame: platform === "darwin" ? false : undefined,
 				skipTaskbar: true,
 				show: false,
 				webPreferences: {
@@ -212,7 +210,7 @@ export class NativeWindow {
 			)}`;
 			await win.loadURL(editorDataUrl);
 
-			const savedPosition = settings.windowPositions[currentPlatform()];
+			const savedPosition = settings.windowPositions[platform];
 			// Without a tray display to check, keep the saved-position fallback.
 			if (savedPosition && (!anchorBounds || !remote.screen)) {
 				const { x, y } = savedPosition;
@@ -263,7 +261,7 @@ export class NativeWindow {
 			workArea,
 			winSize: { width: winWidth, height: winHeight },
 			offsets: { x: settings.trayOffsetX, y: settings.trayOffsetY },
-			savedPosition: settings.windowPositions[currentPlatform()],
+			savedPosition: settings.windowPositions[getDesktopPlatform()],
 		});
 		win.setPosition(x, y, false);
 	}

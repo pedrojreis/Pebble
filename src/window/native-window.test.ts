@@ -1,9 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type App, TFile } from "obsidian";
 import type { PebbleSettings } from "../settings";
 import { NativeWindow } from "./native-window";
 
-const { win, BrowserWindow, screen } = vi.hoisted(() => {
+const { win, BrowserWindow, screen, desktop } = vi.hoisted(() => {
 	const win = {
 		loadURL: vi.fn(),
 		close: vi.fn(),
@@ -17,6 +17,7 @@ const { win, BrowserWindow, screen } = vi.hoisted(() => {
 		webContents: { on: vi.fn() },
 	};
 	return {
+		desktop: { platform: "linux" },
 		win,
 		screen: {
 			getPrimaryDisplay: vi.fn(),
@@ -30,6 +31,10 @@ vi.mock("obsidian", () => ({
 	TFile: class { extension = "md"; },
 	normalizePath: (path: string) => path,
 	Notice: vi.fn(),
+	Platform: {
+		get isMacOS() { return desktop.platform === "darwin"; },
+		get isWin() { return desktop.platform === "win32"; },
+	},
 }));
 vi.mock("../electron/utils", () => ({
 	getRemote: () => ({ BrowserWindow, screen }),
@@ -45,6 +50,7 @@ describe("NativeWindow", () => {
 
 	beforeEach(() => {
 		vi.resetAllMocks();
+		desktop.platform = "linux";
 		BrowserWindow.mockImplementation(function () { return win; });
 		win.loadURL.mockResolvedValue(undefined);
 		win.getPosition.mockReturnValue([100, 50]);
@@ -72,12 +78,8 @@ describe("NativeWindow", () => {
 		editor = new NativeWindow(app, () => settings, saveSettings);
 	});
 
-	afterEach(() => {
-		vi.restoreAllMocks();
-	});
-
 	it("follows tray clicks between displays after saving the previous position", async () => {
-		vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+		desktop.platform = "darwin";
 		settings.windowPositions.darwin = { x: 100, y: 50 };
 		const primary = { x: 0, y: 0, width: 1920, height: 1080 };
 		const secondary = { x: 1920, y: -200, width: 1920, height: 1080 };
@@ -122,7 +124,7 @@ describe("NativeWindow", () => {
 	] as const)(
 		"opens a focused editor on $platform with the $themeMode theme",
 		async ({ platform, themeMode, type, backgroundColor }) => {
-			vi.spyOn(process, "platform", "get").mockReturnValue(platform);
+			desktop.platform = platform;
 			settings.themeMode = themeMode;
 			settings.windowPositions[platform] = { x: 100, y: 50 };
 
