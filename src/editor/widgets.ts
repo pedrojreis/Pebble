@@ -1,5 +1,16 @@
 import { WidgetType } from "@codemirror/view";
 
+function widgetTemplate(id: string): HTMLElement {
+	const element = window.document.querySelector<HTMLTemplateElement>(`#${id}`)
+		?.content.querySelector("span");
+	if (!element) throw new Error(`Missing editor template: ${id}`);
+	return element;
+}
+
+const bulletTemplate = widgetTemplate("bullet-widget");
+const checkboxTemplate = widgetTemplate("checkbox-widget");
+const ruleTemplate = widgetTemplate("rule-widget");
+
 /** Rendered "•" in place of a `-`, `*` or `+` list marker. */
 export class BulletWidget extends WidgetType {
 	eq(): boolean {
@@ -7,10 +18,7 @@ export class BulletWidget extends WidgetType {
 	}
 
 	toDOM(): HTMLElement {
-		const el = document.createElement("span");
-		el.className = "pb-bullet";
-		el.textContent = "•";
-		return el;
+		return window.document.importNode(bulletTemplate, true);
 	}
 }
 
@@ -25,14 +33,8 @@ export class CheckboxWidget extends WidgetType {
 	}
 
 	toDOM(): HTMLElement {
-		const wrap = document.createElement("span");
-		wrap.className = "pb-checkbox-wrap";
-		const box = document.createElement("input");
-		box.type = "checkbox";
-		box.className = "pb-checkbox";
-		box.checked = this.checked;
-		box.tabIndex = -1;
-		wrap.appendChild(box);
+		const wrap = window.document.importNode(checkboxTemplate, true);
+		wrap.querySelector("input")!.checked = this.checked;
 		return wrap;
 	}
 
@@ -48,8 +50,6 @@ export class RuleWidget extends WidgetType {
 	}
 
 	toDOM(): HTMLElement {
-		const el = document.createElement("span");
-		el.className = "pb-hr";
-		return el;
+		return window.document.importNode(ruleTemplate, true);
 	}
 }

@@ -13,29 +13,28 @@ import { markdownShortcuts } from "./shortcuts";
 
 /**
  * Entry point of the standalone editor window (bundled separately and
- * inlined into the window's HTML). Talks to the plugin through console
- * messages (editor → plugin) and `window.__pebbleEditor` (plugin → editor).
+ * inlined into the window's HTML). The plugin consumes updates and sends
+ * vault changes through `window.__pebbleEditor`.
  */
 
 declare global {
 	interface Window {
 		__pebbleInitialContent?: string;
 		__pebbleEditor?: {
-			getContent(): string;
+			nextUpdate(): Promise<{ content: string | null; links: string[]; done: boolean }>;
+			finish(): void;
 			setContent(content: string): void;
 		};
 	}
 }
 
-const SAVE_PREFIX = "__pebble_save:";
-const OPEN_PREFIX = "__pebble_open:";
-
-function send(prefix: string, payload: string): void {
-	console.log(prefix + JSON.stringify(payload));
-}
-
-const parent = document.getElementById("editor");
+const parent = window.document.getElementById("editor");
 if (parent) {
+	let dirty = false;
+	let links: string[] = [];
+	let done = false;
+	let wake: (() => void) | undefined;
+
 	const view = new EditorView({
 		parent,
 		state: EditorState.create({
@@ -47,7 +46,12 @@ if (parent) {
 				// Not markdown(): it pulls in HTML/CSS/JS parsers we don't need.
 				new LanguageSupport(markdownLanguage),
 				Prec.high(keymap.of(markdownKeymap)),
-				livePreview({ openLink: (url) => send(OPEN_PREFIX, url) }),
+				livePreview({
+					openLink: (url) => {
+						links.push(url);
+						wake?.();
+					},
+				}),
 				EditorView.lineWrapping,
 				EditorView.contentAttributes.of({ spellcheck: "true" }),
 				placeholder("Start writing..."),
@@ -56,7 +60,8 @@ if (parent) {
 						tr.annotation(Transaction.remote),
 					);
 					if (update.docChanged && !fromPlugin) {
-						send(SAVE_PREFIX, update.state.doc.toString());
+						dirty = true;
+						wake?.();
 					}
 				}),
 			],
@@ -64,9 +69,28 @@ if (parent) {
 	});
 
 	window.__pebbleEditor = {
-		getContent: () => view.state.doc.toString(),
+		async nextUpdate() {
+			// Keep one read outstanding rather than polling an idle editor.
+			if (!dirty && !links.length && !done) {
+				const { promise, resolve } = Promise.withResolvers<void>();
+				wake = resolve;
+				await promise;
+			}
+			wake = undefined;
+			const update = { content: dirty ? view.state.doc.toString() : null, links, done };
+			dirty = false;
+			links = [];
+			return update;
+		},
+		finish() {
+			done = true;
+			// Stop user input while the plugin drains the final update.
+			view.dom.inert = true;
+			wake?.();
+		},
 		setContent: (content: string) => {
 			if (typeof content !== "string") return;
+			dirty = false;
 			const { doc, selection } = view.state;
 			if (content === doc.toString()) return;
 			const clamp = (pos: number) => Math.min(pos, content.length);
