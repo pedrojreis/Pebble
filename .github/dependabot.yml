@@ -16,6 +16,10 @@ updates:
       # Keep ESLint 9 until the Obsidian lint dependency chain supports ESLint 10.
       - dependency-name: "@eslint/js"
         versions: [">=10.0.0 <11.0.0"]
+      # The obsidian package pins these as exact peer dependencies; bump them
+      # only together with obsidian, or npm ci fails with ERESOLVE.
+      - dependency-name: "@codemirror/view"
+      - dependency-name: "@codemirror/state"
 
   - package-ecosystem: "github-actions"
     directory: "/"
