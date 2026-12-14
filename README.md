@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pedrojreis/Pebble/HEAD/images/pebble-dark.png" alt="The Pebble window open below its menu bar icon, showing a note with a heading, tasks, a link, inline code and a quote rendered as live markdown" width="660">
+  <img src="https://raw.githubusercontent.com/pedrojreis/Pebble/HEAD/images/pebble-demo.gif" alt="Animated demo: selecting the Pebble menu bar icon opens a small note window; typed markdown for a quote and a task renders live, a task is checked off, and clicking outside closes the window" width="660">
 </p>
 
 Pebble adds a small writing window to your menu bar or system tray. Point it at one markdown file in your vault, then select the icon whenever you need to jot something down. You don't have to bring the whole Obsidian window to the front.
